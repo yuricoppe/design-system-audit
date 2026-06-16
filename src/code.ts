@@ -7,7 +7,7 @@ import type {
   SelectionChangePayload,
 } from './types';
 
-const UI_WIDTH = 380;
+const UI_WIDTH = 400;
 const UI_HEIGHT = 560;
 
 function emitSelectionChange(): void {

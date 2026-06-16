@@ -3,6 +3,18 @@ import { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import type { AuditItem, VariableRef } from '../types';
 
+const NODE_TYPE_ICON: Record<string, { symbol: string; cls: string }> = {
+  'FRAME':         { symbol: '⊞', cls: 'dsa-item__ntype dsa-item__ntype--frame' },
+  'COMPONENT':     { symbol: '◈', cls: 'dsa-item__ntype dsa-item__ntype--component' },
+  'COMPONENT_SET': { symbol: '◈', cls: 'dsa-item__ntype dsa-item__ntype--component' },
+  'INSTANCE':      { symbol: '◇', cls: 'dsa-item__ntype dsa-item__ntype--instance' },
+  'TEXT':          { symbol: 'T',  cls: 'dsa-item__ntype dsa-item__ntype--text' },
+  'GROUP':         { symbol: '⊟', cls: 'dsa-item__ntype dsa-item__ntype--group' },
+  'RECTANGLE':     { symbol: '▭', cls: 'dsa-item__ntype dsa-item__ntype--shape' },
+  'ELLIPSE':       { symbol: '○', cls: 'dsa-item__ntype dsa-item__ntype--shape' },
+  'VECTOR':        { symbol: '⟐', cls: 'dsa-item__ntype dsa-item__ntype--shape' },
+};
+
 const PROP_LABEL: Record<string, string> = {
   'fill':           'fill',
   'stroke':         'stroke',
@@ -136,8 +148,14 @@ export function AuditItemRow({ item, selected, onToggleSelect, onReplaceOne }: P
 
       {/* Body */}
       <div class="dsa-item__body">
-        {/* Top row: path + property tag */}
+        {/* Top row: node-type icon + path + property tag */}
         <div class="dsa-item__head">
+          {(() => {
+            const icon = NODE_TYPE_ICON[item.nodeType];
+            return icon
+              ? <span class={icon.cls} title={item.nodeType}>{icon.symbol}</span>
+              : <span class="dsa-item__ntype dsa-item__ntype--shape" title={item.nodeType}>◻</span>;
+          })()}
           <span class="dsa-item__path" title={item.nodePath}>{displayPath}</span>
           <span class="dsa-item__prop">{propLabel}</span>
         </div>
