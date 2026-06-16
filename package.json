@@ -1,0 +1,41 @@
+{
+  "name": "design-system-audit",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Figma plugin that audits design system token usage in a selected frame",
+  "scripts": {
+    "postinstall": "node scripts/patch-deps.mjs",
+    "build": "build-figma-plugin --typecheck --minify",
+    "watch": "build-figma-plugin --typecheck --watch"
+  },
+  "dependencies": {
+    "@create-figma-plugin/ui": "^3.0.0",
+    "@create-figma-plugin/utilities": "^3.0.0",
+    "@figma/plugin-typings": "^1.82.0",
+    "preact": "^10.19.6"
+  },
+  "devDependencies": {
+    "@create-figma-plugin/build": "^4.0.3",
+    "@create-figma-plugin/tsconfig": "^4.0.3",
+    "@types/node": "^20.11.24",
+    "postcss-import": "^16.1.0",
+    "postcss-preset-env": "^10.1.6",
+    "typescript": "^5.0.0"
+  },
+  "figma-plugin": {
+    "id": "design-system-audit",
+    "name": "Design System Audit",
+    "main": "src/code.ts",
+    "ui": "src/ui-entry.tsx",
+    "editorType": [
+      "figma"
+    ]
+  },
+  "overrides": {
+    "yargs": "^16.2.0"
+  },
+  "allowScripts": {
+    "esbuild@0.25.1": true,
+    "fsevents@2.3.3": true
+  }
+}

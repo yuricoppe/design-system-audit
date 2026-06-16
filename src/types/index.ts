@@ -1,0 +1,122 @@
+// ─── Property kinds we audit ────────────────────────────────────────────────
+
+export type PropertyKind =
+  | 'fill'
+  | 'stroke'
+  | 'opacity'
+  | 'corner-radius'
+  | 'padding-top'
+  | 'padding-right'
+  | 'padding-bottom'
+  | 'padding-left'
+  | 'gap'
+  | 'font-size'
+  | 'letter-spacing'
+  | 'line-height';
+
+// Maps PropertyKind to the actual Figma node field name (for setBoundVariableForProperty)
+export type FigmaBindableField =
+  | 'fills'
+  | 'strokes'
+  | 'opacity'
+  | 'cornerRadius'
+  | 'paddingTop'
+  | 'paddingRight'
+  | 'paddingBottom'
+  | 'paddingLeft'
+  | 'itemSpacing'
+  | 'fontSize'
+  | 'letterSpacing'
+  | 'lineHeight';
+
+// ─── Audit item statuses ─────────────────────────────────────────────────────
+
+export type AuditStatus =
+  | 'token'        // bound to variable, correct scope
+  | 'wrong-scope'  // bound to variable, wrong scope for this property
+  | 'replaceable'  // hardcoded but matching variable(s) found
+  | 'hardcoded';   // hardcoded, no match found
+
+// ─── Variable reference ──────────────────────────────────────────────────────
+
+export interface VariableRef {
+  id: string;
+  name: string;
+  collection: string;
+  resolvedType: 'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN';
+  resolvedValue: string;  // human-readable: '#1a73e8' or '8' or '14'
+  scopes: string[];
+}
+
+// ─── Single audited property on a node ──────────────────────────────────────
+
+export interface AuditItem {
+  id: string;           // unique: `${nodeId}::${figmaField}[${paintIndex ?? 0}]`
+  nodeId: string;
+  nodeName: string;
+  nodePath: string;     // e.g. "Frame > Card > Button"
+  nodeType: string;
+  property: PropertyKind;
+  figmaField: FigmaBindableField;
+  paintIndex?: number;  // fill/stroke index inside the array
+  currentValue: string; // human-readable raw value
+  status: AuditStatus;
+  boundVariable?: VariableRef;       // present when status is token | wrong-scope
+  matchingVariables: VariableRef[];  // present when status is replaceable
+}
+
+// ─── Full audit result ───────────────────────────────────────────────────────
+
+export interface AuditSummary {
+  total: number;
+  tokens: number;
+  wrongScope: number;
+  replaceable: number;
+  hardcoded: number;
+}
+
+export interface AuditResult {
+  frameId: string;
+  frameName: string;
+  items: AuditItem[];
+  summary: AuditSummary;
+}
+
+// ─── Plugin ↔ UI messages ────────────────────────────────────────────────────
+
+export interface SelectionChangePayload {
+  hasFrame: boolean;
+  frameName?: string;
+}
+
+export interface ScanCompletePayload {
+  result: AuditResult;
+}
+
+export interface ReplaceOnePayload {
+  item: Pick<AuditItem, 'id' | 'nodeId' | 'figmaField' | 'paintIndex'>;
+  variableId: string;
+}
+
+export interface ReplaceAllPayload {
+  replacements: Array<{
+    item: Pick<AuditItem, 'id' | 'nodeId' | 'figmaField' | 'paintIndex'>;
+    variableId: string;
+  }>;
+}
+
+export interface ReplaceCompletePayload {
+  replacedIds: string[];
+  failedIds: string[];
+}
+
+// ─── UI view state ───────────────────────────────────────────────────────────
+
+export type ViewState =
+  | { kind: 'empty' }
+  | { kind: 'ready'; frameName: string }
+  | { kind: 'scanning' }
+  | { kind: 'results'; result: AuditResult }
+  | { kind: 'error'; message: string };
+
+export type FilterTab = 'all' | 'replaceable' | 'wrong-scope' | 'tokens' | 'hardcoded';

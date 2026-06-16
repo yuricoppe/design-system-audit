@@ -1,0 +1,184 @@
+import { h, Fragment } from 'preact';
+import { JSX } from 'preact';
+import { useState } from 'preact/hooks';
+import type { AuditItem, VariableRef } from '../types';
+
+const PROP_LABEL: Record<string, string> = {
+  'fill':           'fill',
+  'stroke':         'stroke',
+  'opacity':        'opacity',
+  'corner-radius':  'radius',
+  'padding-top':    'pad-top',
+  'padding-right':  'pad-right',
+  'padding-bottom': 'pad-bottom',
+  'padding-left':   'pad-left',
+  'gap':            'gap',
+  'font-size':      'font-size',
+  'letter-spacing': 'letter-sp',
+  'line-height':    'line-h',
+};
+
+function isHex(v: string): boolean { return /^#[0-9a-fA-F]{6}$/.test(v); }
+
+// Shows resolved value in a concise format for dropdown options
+function formatVarOption(v: VariableRef): string {
+  const val = v.resolvedValue ? ` — ${v.resolvedValue}` : '';
+  return `${v.name}${val}`;
+}
+
+// Single-variable apply row
+function SingleApply({ v, onApply }: { v: VariableRef; onApply: () => void }): JSX.Element {
+  return (
+    <div class="dsa-item__apply">
+      <div class="dsa-item__var-link" style={{ flex: 1, minWidth: 0 }}>
+        <span class="dsa-item__var-icon">◆</span>
+        <span class="dsa-item__var-name" title={`${v.collection} / ${v.name}`}>{v.name}</span>
+        {v.resolvedValue && (
+          <span class="dsa-item__var-val">
+            {isHex(v.resolvedValue)
+              ? <span class="dsa-item__swatch" style={{ background: v.resolvedValue }} />
+              : v.resolvedValue}
+          </span>
+        )}
+      </div>
+      <button class="dsa-item__apply-btn" onClick={onApply}>Apply</button>
+    </div>
+  );
+}
+
+// Multi-variable selector
+function MultiApply({ variables, onApply }: { variables: VariableRef[]; onApply: (id: string) => void }): JSX.Element {
+  const [chosen, setChosen] = useState(variables[0]?.id ?? '');
+  return (
+    <div class="dsa-item__apply">
+      <select
+        class="dsa-item__select"
+        value={chosen}
+        onChange={(e) => setChosen((e.target as HTMLSelectElement).value)}
+        title="Choose a variable to apply"
+      >
+        {variables.map((v) => (
+          <option key={v.id} value={v.id}>{formatVarOption(v)}</option>
+        ))}
+      </select>
+      <button class="dsa-item__apply-btn" onClick={() => onApply(chosen)} disabled={!chosen}>
+        Apply
+      </button>
+    </div>
+  );
+}
+
+// Bound variable display (token / wrong-scope)
+function BoundVarLine({ v }: { v: VariableRef }): JSX.Element {
+  return (
+    <div class="dsa-item__var-link" title={`${v.collection} / ${v.name}\nScopes: ${v.scopes.join(', ')}`}>
+      <span class="dsa-item__var-icon">◆</span>
+      <span class="dsa-item__var-name">{v.name}</span>
+      {v.resolvedValue && (
+        <span class="dsa-item__var-val">
+          {isHex(v.resolvedValue)
+            ? <span class="dsa-item__swatch" style={{ background: v.resolvedValue }} />
+            : v.resolvedValue}
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface Props {
+  item: AuditItem;
+  selected: boolean;
+  onToggleSelect: (checked: boolean) => void;
+  onReplaceOne: (variableId: string) => void;
+}
+
+export function AuditItemRow({ item, selected, onToggleSelect, onReplaceOne }: Props): JSX.Element {
+  const propLabel = PROP_LABEL[item.property] ?? item.property;
+  const isReplace = item.status === 'replaceable';
+
+  const rowClass = {
+    'token':       'dsa-item dsa-item--token',
+    'wrong-scope': 'dsa-item dsa-item--wrong',
+    'replaceable': 'dsa-item dsa-item--rep',
+    'hardcoded':   'dsa-item dsa-item--hardcode',
+  }[item.status];
+
+  // Shorten path: keep last 2 segments
+  const parts = item.nodePath.split(' › ');
+  const displayPath = parts.length > 2 ? `… › ${parts.slice(-2).join(' › ')}` : item.nodePath;
+
+  const badge: { label: string; cls: string } | null = {
+    'token':       { label: 'Token',       cls: 'dsa-item__badge dsa-item__badge--token' },
+    'wrong-scope': { label: 'Wrong scope', cls: 'dsa-item__badge dsa-item__badge--wrong' },
+    'hardcoded':   { label: 'No match',    cls: 'dsa-item__badge dsa-item__badge--hard' },
+    'replaceable': null,
+  }[item.status];
+
+  return (
+    <div class={rowClass}>
+      {/* Leading indicator */}
+      <div class="dsa-item__lead">
+        {isReplace ? (
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={(e) => onToggleSelect((e.target as HTMLInputElement).checked)}
+          />
+        ) : (
+          <span class={{
+            'token':       'dsa-item__dot dsa-item__dot--token',
+            'wrong-scope': 'dsa-item__dot dsa-item__dot--wrong',
+            'hardcoded':   'dsa-item__dot dsa-item__dot--hard',
+            'replaceable': '',
+          }[item.status]} />
+        )}
+      </div>
+
+      {/* Body */}
+      <div class="dsa-item__body">
+        {/* Top row: path + property tag */}
+        <div class="dsa-item__head">
+          <span class="dsa-item__path" title={item.nodePath}>{displayPath}</span>
+          <span class="dsa-item__prop">{propLabel}</span>
+        </div>
+
+        {/* Value row */}
+        <div class="dsa-item__vals">
+          {isHex(item.currentValue) && (
+            <span class="dsa-item__swatch" style={{ background: item.currentValue }} />
+          )}
+          <span class="dsa-item__raw">{item.currentValue}</span>
+
+          {item.boundVariable && (
+            <Fragment>
+              <span class="dsa-item__arrow">→</span>
+              <BoundVarLine v={item.boundVariable} />
+            </Fragment>
+          )}
+        </div>
+
+        {/* Wrong scope explanation */}
+        {item.status === 'wrong-scope' && item.boundVariable && (
+          <div class="dsa-item__scope">
+            <span>⚠</span>
+            <span>Scope: {item.boundVariable.scopes.join(', ') || 'none'}</span>
+          </div>
+        )}
+
+        {/* Replaceable: variable picker */}
+        {isReplace && item.matchingVariables.length === 1 && (
+          <SingleApply
+            v={item.matchingVariables[0]}
+            onApply={() => onReplaceOne(item.matchingVariables[0].id)}
+          />
+        )}
+        {isReplace && item.matchingVariables.length > 1 && (
+          <MultiApply variables={item.matchingVariables} onApply={onReplaceOne} />
+        )}
+      </div>
+
+      {/* Right badge */}
+      {badge && <span class={badge.cls}>{badge.label}</span>}
+    </div>
+  );
+}

@@ -1,0 +1,7 @@
+{
+  "extends": "@create-figma-plugin/tsconfig",
+  "compilerOptions": {
+    "strict": true,
+    "noUnusedLocals": false
+  }
+}
