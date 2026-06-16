@@ -126,6 +126,29 @@ function resolveAlias(alias: VariableAlias | undefined): Variable | undefined {
   return figma.variables.getVariableById(alias.id) ?? undefined;
 }
 
+// ─── Context-aware ranking ───────────────────────────────────────────────────
+
+// Tokenize a string into lowercase words (split on / - _ . space)
+function tokenize(s: string): string[] {
+  return s.toLowerCase().split(/[\s/\-_.]+/).filter((k) => k.length > 1);
+}
+
+// Sort matching variables so those whose name contains keywords from the node
+// path/name appear first. Ties keep original order (stable sort via index).
+function rankByNodeContext(refs: VariableRef[], nodePath: string): VariableRef[] {
+  if (refs.length <= 1) return refs;
+  const keywords = new Set(tokenize(nodePath));
+  if (keywords.size === 0) return refs;
+
+  const scored = refs.map((ref, i) => {
+    const varTokens = tokenize(ref.name);
+    const score = varTokens.filter((t) => keywords.has(t)).length;
+    return { ref, score, i };
+  });
+  scored.sort((a, b) => b.score - a.score || a.i - b.i);
+  return scored.map((s) => s.ref);
+}
+
 // ─── Item builders ───────────────────────────────────────────────────────────
 
 function makeItemId(nodeId: string, field: FigmaBindableField, index?: number): string {
@@ -151,7 +174,8 @@ function buildItem(
     boundVariable = variableToRef(boundVar);
   } else if (matches.length > 0) {
     status = 'replaceable';
-    matchingVariables.push(...matches.map(variableToRef));
+    const refs = matches.map(variableToRef);
+    matchingVariables.push(...rankByNodeContext(refs, nodePath));
   } else {
     status = 'hardcoded';
   }

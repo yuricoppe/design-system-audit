@@ -8,7 +8,7 @@ import type {
 } from './types';
 
 const UI_WIDTH = 400;
-const UI_HEIGHT = 560;
+const UI_HEIGHT = 600;
 
 function emitSelectionChange(): void {
   const selection = figma.currentPage.selection;
