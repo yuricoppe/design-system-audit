@@ -3,7 +3,7 @@ import { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import type { AuditItem, VariableRef } from '../types';
 
-const NODE_TYPE_ICON: Record<string, { symbol: string; cls: string }> = {
+export const NODE_TYPE_ICON: Record<string, { symbol: string; cls: string }> = {
   'FRAME':         { symbol: '⊞', cls: 'dsa-item__ntype dsa-item__ntype--frame' },
   'COMPONENT':     { symbol: '◈', cls: 'dsa-item__ntype dsa-item__ntype--component' },
   'COMPONENT_SET': { symbol: '◈', cls: 'dsa-item__ntype dsa-item__ntype--component' },
@@ -102,9 +102,15 @@ interface Props {
   selected: boolean;
   onToggleSelect: (checked: boolean) => void;
   onReplaceOne: (variableId: string) => void;
+  // Tree view: hide the redundant node path/icon (the parent node row shows it)
+  // and indent the row to align under its node.
+  compact?: boolean;
+  indent?: number;
 }
 
-export function AuditItemRow({ item, selected, onToggleSelect, onReplaceOne }: Props): JSX.Element {
+export function AuditItemRow({
+  item, selected, onToggleSelect, onReplaceOne, compact = false, indent = 0,
+}: Props): JSX.Element {
   const propLabel = PROP_LABEL[item.property] ?? item.property;
   const isReplace = item.status === 'replaceable';
 
@@ -127,7 +133,7 @@ export function AuditItemRow({ item, selected, onToggleSelect, onReplaceOne }: P
   }[item.status];
 
   return (
-    <div class={rowClass}>
+    <div class={rowClass} style={indent ? { paddingLeft: indent } : undefined}>
       {/* Leading indicator */}
       <div class="dsa-item__lead">
         {isReplace ? (
@@ -148,15 +154,21 @@ export function AuditItemRow({ item, selected, onToggleSelect, onReplaceOne }: P
 
       {/* Body */}
       <div class="dsa-item__body">
-        {/* Top row: node-type icon + path + property tag */}
+        {/* Top row: node-type icon + path + property tag.
+            In compact (tree) mode the node is already shown by the tree row,
+            so only the property tag is rendered. */}
         <div class="dsa-item__head">
-          {(() => {
-            const icon = NODE_TYPE_ICON[item.nodeType];
-            return icon
-              ? <span class={icon.cls} title={item.nodeType}>{icon.symbol}</span>
-              : <span class="dsa-item__ntype dsa-item__ntype--shape" title={item.nodeType}>◻</span>;
-          })()}
-          <span class="dsa-item__path" title={item.nodePath}>{displayPath}</span>
+          {!compact && (
+            <Fragment>
+              {(() => {
+                const icon = NODE_TYPE_ICON[item.nodeType];
+                return icon
+                  ? <span class={icon.cls} title={item.nodeType}>{icon.symbol}</span>
+                  : <span class="dsa-item__ntype dsa-item__ntype--shape" title={item.nodeType}>◻</span>;
+              })()}
+              <span class="dsa-item__path" title={item.nodePath}>{displayPath}</span>
+            </Fragment>
+          )}
           <span class="dsa-item__prop">{propLabel}</span>
         </div>
 

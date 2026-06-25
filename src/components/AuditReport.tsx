@@ -7,8 +7,11 @@ import type {
   FilterTab,
   ReplaceAllPayload,
   ReplaceOnePayload,
+  ViewMode,
 } from '../types';
+import { collectCollapsibleIds } from '../utils/tree';
 import { AuditItemRow } from './AuditItemRow';
+import { AuditTree } from './AuditTree';
 
 interface Props {
   result: AuditResult;
@@ -81,9 +84,38 @@ function BulkActions({
   );
 }
 
+function ViewToggle({ mode, onChange }: { mode: ViewMode; onChange: (m: ViewMode) => void }): JSX.Element {
+  return (
+    <div class="dsa-viewtoggle" role="tablist">
+      <button
+        class={`dsa-viewtoggle__btn${mode === 'tree' ? ' dsa-viewtoggle__btn--active' : ''}`}
+        onClick={() => onChange('tree')}
+        title="Layer tree"
+      >
+        ⊟ Tree
+      </button>
+      <button
+        class={`dsa-viewtoggle__btn${mode === 'list' ? ' dsa-viewtoggle__btn--active' : ''}`}
+        onClick={() => onChange('list')}
+        title="Flat list"
+      >
+        ☰ List
+      </button>
+    </div>
+  );
+}
+
 export function AuditReport({ result, onReplaceOne, onReplaceAll }: Props): JSX.Element {
   const [tab, setTab] = useState<FilterTab>('all');
+  const [mode, setMode] = useState<ViewMode>('tree');
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+
+  function toggleCollapse(id: string): void {
+    setCollapsed((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  }
+  function collapseAll(): void { setCollapsed(new Set(collectCollapsibleIds(result.tree))); }
+  function expandAll(): void { setCollapsed(new Set()); }
 
   const tabs: TabDef[] = [
     { id: 'all',         label: 'All',         count: result.summary.total },
@@ -129,12 +161,32 @@ export function AuditReport({ result, onReplaceOne, onReplaceAll }: Props): JSX.
     }
   }
 
-  const showBulk = (tab === 'all' || tab === 'replaceable') && replaceable.length > 0;
+  const showBulk =
+    (mode === 'tree' || tab === 'all' || tab === 'replaceable') && replaceable.length > 0;
+
+  function emitReplaceOne(item: Pick<AuditItem, 'id' | 'nodeId' | 'figmaField' | 'paintIndex'>, vid: string): void {
+    onReplaceOne({
+      item: { id: item.id, nodeId: item.nodeId, figmaField: item.figmaField, paintIndex: item.paintIndex },
+      variableId: vid,
+    });
+  }
 
   return (
     <div class="dsa-report">
       <SummaryBar s={result.summary} />
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+
+      <div class="dsa-toolbar">
+        <ViewToggle mode={mode} onChange={setMode} />
+        {mode === 'tree' && (
+          <div class="dsa-toolbar__actions">
+            <button class="dsa-toolbar__link" onClick={expandAll}>Expand all</button>
+            <button class="dsa-toolbar__link" onClick={collapseAll}>Collapse all</button>
+          </div>
+        )}
+      </div>
+
+      {mode === 'list' && <Tabs tabs={tabs} active={tab} onChange={setTab} />}
+
       {showBulk && (
         <BulkActions
           selected={selected}
@@ -144,21 +196,30 @@ export function AuditReport({ result, onReplaceOne, onReplaceAll }: Props): JSX.
           onReplace={replaceSelected}
         />
       )}
+
       <div class="dsa-list">
-        {visible.length === 0
-          ? <p class="dsa-list__empty">Nothing here.</p>
-          : visible.map((item) => (
+        {mode === 'tree' ? (
+          <AuditTree
+            root={result.tree}
+            collapsed={collapsed}
+            onToggleCollapse={toggleCollapse}
+            selected={selected}
+            onToggleSelect={toggleItem}
+            onReplaceOne={(item, vid) => emitReplaceOne(item, vid)}
+          />
+        ) : visible.length === 0 ? (
+          <p class="dsa-list__empty">Nothing here.</p>
+        ) : (
+          visible.map((item) => (
             <AuditItemRow
               key={item.id}
               item={item}
               selected={selected.has(item.id)}
               onToggleSelect={(c) => toggleItem(item.id, c)}
-              onReplaceOne={(vid) => onReplaceOne({
-                item: { id: item.id, nodeId: item.nodeId, figmaField: item.figmaField, paintIndex: item.paintIndex },
-                variableId: vid,
-              })}
+              onReplaceOne={(vid) => emitReplaceOne(item, vid)}
             />
-          ))}
+          ))
+        )}
       </div>
     </div>
   );

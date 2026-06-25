@@ -75,11 +75,32 @@ export interface AuditSummary {
   hardcoded: number;
 }
 
+// ─── Hierarchical tree of audited nodes ──────────────────────────────────────
+
+export interface AuditTreeCounts {
+  total: number;       // total audit items in this subtree (own + descendants)
+  tokens: number;
+  wrongScope: number;
+  replaceable: number;
+  hardcoded: number;
+  issues: number;      // wrongScope + replaceable + hardcoded
+}
+
+export interface AuditTreeNode {
+  id: string;                  // Figma node id
+  name: string;
+  type: string;                // node type (FRAME, TEXT, …)
+  items: AuditItem[];          // audit items directly on this node
+  children: AuditTreeNode[];   // child nodes (only those with audited descendants are kept)
+  counts: AuditTreeCounts;     // aggregated counts for this node's whole subtree
+}
+
 export interface AuditResult {
   frameId: string;
   frameName: string;
   items: AuditItem[];
   summary: AuditSummary;
+  tree: AuditTreeNode;
 }
 
 // ─── Plugin ↔ UI messages ────────────────────────────────────────────────────
@@ -120,3 +141,6 @@ export type ViewState =
   | { kind: 'error'; message: string };
 
 export type FilterTab = 'all' | 'replaceable' | 'wrong-scope' | 'tokens' | 'hardcoded';
+
+// List = flat filterable rows; Tree = collapsible layer hierarchy.
+export type ViewMode = 'list' | 'tree';

@@ -10,6 +10,7 @@ import type {
   SelectionChangePayload,
   ViewState,
 } from '../types';
+import { markTreeReplaced } from '../utils/tree';
 import { AuditReport } from './AuditReport';
 
 function EmptyState(): JSX.Element {
@@ -71,8 +72,9 @@ export function App(): JSX.Element {
     const offReplace = on('REPLACE_COMPLETE', (payload: ReplaceCompletePayload) => {
       setView((prev) => {
         if (prev.kind !== 'results') return prev;
+        const replacedSet = new Set(payload.replacedIds);
         const items = prev.result.items.map((item) =>
-          payload.replacedIds.includes(item.id)
+          replacedSet.has(item.id)
             ? { ...item, status: 'token' as const, matchingVariables: [] }
             : item
         );
@@ -83,7 +85,8 @@ export function App(): JSX.Element {
           replaceable: items.filter((i) => i.status === 'replaceable').length,
           hardcoded: items.filter((i) => i.status === 'hardcoded').length,
         };
-        return { kind: 'results', result: { ...prev.result, items, summary } };
+        const tree = markTreeReplaced(prev.result.tree, replacedSet);
+        return { kind: 'results', result: { ...prev.result, items, summary, tree } };
       });
     });
 

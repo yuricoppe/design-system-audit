@@ -3,10 +3,12 @@ import type {
   AuditResult,
   AuditStatus,
   AuditSummary,
+  AuditTreeNode,
   FigmaBindableField,
   PropertyKind,
   VariableRef,
 } from '../types';
+import { aggregateCounts } from '../utils/tree';
 
 // ─── Scope validation ────────────────────────────────────────────────────────
 
@@ -343,7 +345,11 @@ function checkTypography(node: SceneNode, nodePath: string, lookup: VariableLook
 
 // ─── Tree walker ─────────────────────────────────────────────────────────────
 
-function walkNode(node: SceneNode, path: string[], lookup: VariableLookup): AuditItem[] {
+// Builds the hierarchical audit tree. Each node carries its own audit items,
+// its children, and aggregated subtree counts. Children whose entire subtree is
+// clean of audited properties (counts.total === 0) are pruned so the tree stays
+// focused on nodes that actually matter.
+function buildTreeNode(node: SceneNode, path: string[], lookup: VariableLookup): AuditTreeNode {
   const nodePath = [...path, node.name].join(' › ');
   const items: AuditItem[] = [
     ...checkFills(node, nodePath, lookup),
@@ -354,20 +360,38 @@ function walkNode(node: SceneNode, path: string[], lookup: VariableLookup): Audi
     ...checkTypography(node, nodePath, lookup),
   ];
 
+  const children: AuditTreeNode[] = [];
   if ('children' in node) {
     for (const child of node.children) {
-      items.push(...walkNode(child, [...path, node.name], lookup));
+      const childNode = buildTreeNode(child, [...path, node.name], lookup);
+      if (childNode.counts.total > 0) children.push(childNode);
     }
   }
 
-  return items;
+  return {
+    id: node.id,
+    name: node.name,
+    type: node.type,
+    items,
+    children,
+    counts: aggregateCounts(items, children),
+  };
+}
+
+// Depth-first flatten matching the original walk order (own items, then children).
+function flattenTree(node: AuditTreeNode, out: AuditItem[]): void {
+  out.push(...node.items);
+  for (const child of node.children) flattenTree(child, out);
 }
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
 export function scanFrame(frame: SceneNode): AuditResult {
   const lookup = buildVariableLookup();
-  const items = walkNode(frame, [], lookup);
+  const tree = buildTreeNode(frame, [], lookup);
+
+  const items: AuditItem[] = [];
+  flattenTree(tree, items);
 
   const summary: AuditSummary = {
     total: items.length,
@@ -382,5 +406,6 @@ export function scanFrame(frame: SceneNode): AuditResult {
     frameName: frame.name,
     items,
     summary,
+    tree,
   };
 }

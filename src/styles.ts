@@ -115,6 +115,56 @@ button, input, select { font-family: inherit; font-size: inherit; }
 }
 .dsa-tab--active .dsa-tab__count { background: #e0f0ff; color: #0d99ff; }
 
+/* ── Toolbar (view toggle + tree actions) ─────────────────────────────────── */
+.dsa-toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 10px; border-bottom: 1px solid #e5e5e5;
+  flex-shrink: 0; background: #fff; gap: 8px;
+}
+.dsa-viewtoggle {
+  display: inline-flex; border: 1px solid #e0e0e0; border-radius: 6px; overflow: hidden;
+}
+.dsa-viewtoggle__btn {
+  padding: 4px 10px; background: #fff; border: none; cursor: pointer;
+  font-size: 11px; color: #888; transition: background .1s, color .1s;
+}
+.dsa-viewtoggle__btn + .dsa-viewtoggle__btn { border-left: 1px solid #e0e0e0; }
+.dsa-viewtoggle__btn:hover { color: #333; }
+.dsa-viewtoggle__btn--active { background: #0d99ff; color: #fff; font-weight: 500; }
+.dsa-toolbar__actions { display: flex; gap: 4px; }
+.dsa-toolbar__link {
+  background: none; border: none; cursor: pointer;
+  font-size: 11px; color: #0d99ff; padding: 4px 6px; border-radius: 4px; transition: background .1s;
+}
+.dsa-toolbar__link:hover { background: #f0f7ff; }
+
+/* ── Layer tree ───────────────────────────────────────────────────────────── */
+.dsa-tree { display: flex; flex-direction: column; }
+.dsa-node {
+  display: flex; align-items: center; gap: 5px;
+  padding: 5px 10px 5px 8px; cursor: pointer;
+  border-bottom: 1px solid #f2f2f2; min-width: 0;
+  transition: background .08s;
+}
+.dsa-node:hover { background: #f7f9fb; }
+.dsa-node__toggle {
+  width: 12px; flex-shrink: 0; text-align: center;
+  font-size: 9px; color: #999; line-height: 1;
+}
+.dsa-node__name {
+  flex: 1; min-width: 0; font-size: 11px; font-weight: 500; color: #2c2c2c;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dsa-node__count {
+  flex-shrink: 0; font-size: 10px; font-weight: 700;
+  min-width: 18px; text-align: center;
+  padding: 1px 6px; border-radius: 9px; line-height: 1.4;
+}
+.dsa-node__count--rep   { background: #e8f4ff; color: #0d99ff; border: 1px solid #b3d9ff; }
+.dsa-node__count--wrong { background: #fff7e6; color: #b45309; border: 1px solid #fde68a; }
+.dsa-node__count--hard  { background: #f2f2f2; color: #888;    border: 1px solid #e0e0e0; }
+.dsa-node__count--ok    { background: #eafaf3; color: #0ea561; border: 1px solid #bbf7d0; }
+
 /* ── Bulk actions bar ─────────────────────────────────────────────────────── */
 .dsa-bulk {
   display: flex; align-items: center; justify-content: space-between;
