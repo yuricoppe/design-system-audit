@@ -1,10 +1,12 @@
 import { emit, on, once, showUI } from '@create-figma-plugin/utilities';
-import { scanFrame } from './audit/scanner';
+import { listVariableSources, scanFrame } from './audit/scanner';
 import { replaceAll, replaceOne } from './audit/replacer';
 import type {
   ReplaceAllPayload,
   ReplaceOnePayload,
+  ScanPayload,
   SelectionChangePayload,
+  SelectNodePayload,
 } from './types';
 
 const UI_WIDTH = 400;
@@ -26,12 +28,23 @@ function emitSelectionChange(): void {
   emit('SELECTION_CHANGE', payload);
 }
 
+async function emitSources(): Promise<void> {
+  try {
+    const sources = await listVariableSources();
+    emit('SOURCES', { sources });
+  } catch (err) {
+    console.error('[Design System Audit] could not load sources:', err);
+    emit('SOURCES', { sources: [{ id: 'local', name: 'Local variables', kind: 'local' }] });
+  }
+}
+
 export default function main(): void {
   showUI({ width: UI_WIDTH, height: UI_HEIGHT });
 
-  // Send initial selection state once UI is ready
+  // Send initial selection state + available sources once UI is ready
   once('UI_READY', () => {
     emitSelectionChange();
+    void emitSources();
   });
 
   // Keep UI in sync when user changes selection
@@ -39,10 +52,25 @@ export default function main(): void {
     emitSelectionChange();
   });
 
+  // ── Sources (local + published libraries) ───────────────────────────────────
+  on('GET_SOURCES', () => {
+    void emitSources();
+  });
+
   // ── Scan ──────────────────────────────────────────────────────────────────
-  on('SCAN', () => {
-    const selection = figma.currentPage.selection;
-    const frame = selection[0];
+  on('SCAN', (payload: ScanPayload | undefined) => {
+    // A pinned frameId (rescan) wins over the live selection.
+    let frame: SceneNode | undefined;
+    if (payload?.frameId) {
+      const pinned = figma.getNodeById(payload.frameId);
+      if (pinned && 'visible' in pinned) frame = pinned as SceneNode;
+    }
+    if (!frame) {
+      const selection = figma.currentPage.selection;
+      frame = selection.find(
+        (n) => n.type === 'FRAME' || n.type === 'COMPONENT' || n.type === 'INSTANCE' || n.type === 'COMPONENT_SET',
+      ) ?? selection[0];
+    }
 
     if (!frame) {
       emit('SCAN_ERROR', 'No frame selected.');
@@ -54,13 +82,23 @@ export default function main(): void {
       return;
     }
 
-    try {
-      const result = scanFrame(frame);
-      emit('SCAN_COMPLETE', { result });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error during scan.';
-      console.error('[Design System Audit] scan error:', err);
-      emit('SCAN_ERROR', message);
+    const source = payload?.source ?? { kind: 'local' as const };
+    scanFrame(frame, source)
+      .then((result) => emit('SCAN_COMPLETE', { result }))
+      .catch((err) => {
+        const message = err instanceof Error ? err.message : 'Unknown error during scan.';
+        console.error('[Design System Audit] scan error:', err);
+        emit('SCAN_ERROR', message);
+      });
+  });
+
+  // ── Select node in canvas ───────────────────────────────────────────────────
+  on('SELECT_NODE', (payload: SelectNodePayload) => {
+    const node = figma.getNodeById(payload.nodeId);
+    if (node && 'visible' in node) {
+      const scene = node as SceneNode;
+      figma.currentPage.selection = [scene];
+      figma.viewport.scrollAndZoomIntoView([scene]);
     }
   });
 

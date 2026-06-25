@@ -3,32 +3,14 @@ import type {
   AuditResult,
   AuditStatus,
   AuditSummary,
+  AuditTreeNode,
   FigmaBindableField,
   PropertyKind,
+  ScanSource,
   VariableRef,
 } from '../types';
-
-// ─── Scope validation ────────────────────────────────────────────────────────
-
-const VALID_SCOPES: Record<PropertyKind, string[]> = {
-  'fill':          ['ALL_FILLS', 'FRAME_FILL', 'SHAPE_FILL', 'TEXT_FILL', 'ALL_SCOPES'],
-  'stroke':        ['STROKE_COLOR', 'ALL_SCOPES'],
-  'opacity':       ['OPACITY', 'ALL_SCOPES'],
-  'corner-radius': ['CORNER_RADIUS', 'ALL_SCOPES'],
-  'padding-top':   ['GAP', 'ALL_SCOPES'],
-  'padding-right': ['GAP', 'ALL_SCOPES'],
-  'padding-bottom':['GAP', 'ALL_SCOPES'],
-  'padding-left':  ['GAP', 'ALL_SCOPES'],
-  'gap':           ['GAP', 'ALL_SCOPES'],
-  'font-size':     ['FONT_SIZE', 'ALL_SCOPES'],
-  'letter-spacing':['FONT_LETTER_SPACING', 'ALL_SCOPES'],
-  'line-height':   ['FONT_LINE_HEIGHT', 'ALL_SCOPES'],
-};
-
-function hasValidScope(variable: Variable, kind: PropertyKind): boolean {
-  const valid = VALID_SCOPES[kind];
-  return variable.scopes.some((s) => valid.includes(s));
-}
+import { aggregateCounts } from '../utils/tree';
+import { hasValidScope } from '../utils/scopes';
 
 // ─── Variable resolution helpers ─────────────────────────────────────────────
 
@@ -84,11 +66,10 @@ interface VariableLookup {
   byNumber: Map<number, Variable[]>; // exact value → variables
 }
 
-function buildVariableLookup(): VariableLookup {
+function buildVariableLookup(allVars: Variable[]): VariableLookup {
   const byHex = new Map<string, Variable[]>();
   const byNumber = new Map<number, Variable[]>();
 
-  const allVars = figma.variables.getLocalVariables();
   for (const variable of allVars) {
     const value = resolveVariableValue(variable);
     if (value === null) continue;
@@ -170,7 +151,7 @@ function buildItem(
   const matchingVariables: VariableRef[] = [];
 
   if (boundVar) {
-    status = hasValidScope(boundVar, property) ? 'token' : 'wrong-scope';
+    status = hasValidScope(boundVar.scopes as string[], property) ? 'token' : 'wrong-scope';
     boundVariable = variableToRef(boundVar);
   } else if (matches.length > 0) {
     status = 'replaceable';
@@ -343,7 +324,11 @@ function checkTypography(node: SceneNode, nodePath: string, lookup: VariableLook
 
 // ─── Tree walker ─────────────────────────────────────────────────────────────
 
-function walkNode(node: SceneNode, path: string[], lookup: VariableLookup): AuditItem[] {
+// Builds the hierarchical audit tree. Each node carries its own audit items,
+// its children, and aggregated subtree counts. Children whose entire subtree is
+// clean of audited properties (counts.total === 0) are pruned so the tree stays
+// focused on nodes that actually matter.
+function buildTreeNode(node: SceneNode, path: string[], lookup: VariableLookup): AuditTreeNode {
   const nodePath = [...path, node.name].join(' › ');
   const items: AuditItem[] = [
     ...checkFills(node, nodePath, lookup),
@@ -354,20 +339,62 @@ function walkNode(node: SceneNode, path: string[], lookup: VariableLookup): Audi
     ...checkTypography(node, nodePath, lookup),
   ];
 
+  const children: AuditTreeNode[] = [];
   if ('children' in node) {
     for (const child of node.children) {
-      items.push(...walkNode(child, [...path, node.name], lookup));
+      const childNode = buildTreeNode(child, [...path, node.name], lookup);
+      if (childNode.counts.total > 0) children.push(childNode);
     }
   }
 
-  return items;
+  return {
+    id: node.id,
+    name: node.name,
+    type: node.type,
+    items,
+    children,
+    counts: aggregateCounts(items, children),
+  };
+}
+
+// Depth-first flatten matching the original walk order (own items, then children).
+function flattenTree(node: AuditTreeNode, out: AuditItem[]): void {
+  out.push(...node.items);
+  for (const child of node.children) flattenTree(child, out);
+}
+
+// ─── Source resolution ───────────────────────────────────────────────────────
+
+// Returns the pool of variables to match/bind against for the given source.
+// For a published library collection, every variable is imported so it has a
+// real id, scopes and a resolvable value (imports run in parallel).
+async function resolveSourceVariables(source: ScanSource): Promise<Variable[]> {
+  if (source.kind === 'local') {
+    return figma.variables.getLocalVariables();
+  }
+
+  const libVars = await figma.teamLibrary.getVariablesInLibraryCollectionAsync(source.collectionKey);
+  const imported = await Promise.all(
+    libVars.map((v) =>
+      figma.variables.importVariableByKeyAsync(v.key).catch(() => null),
+    ),
+  );
+  return imported.filter((v): v is Variable => v !== null);
 }
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
-export function scanFrame(frame: SceneNode): AuditResult {
-  const lookup = buildVariableLookup();
-  const items = walkNode(frame, [], lookup);
+export async function scanFrame(
+  frame: SceneNode,
+  source: ScanSource = { kind: 'local' },
+): Promise<AuditResult> {
+  const sourceVars = await resolveSourceVariables(source);
+  const lookup = buildVariableLookup(sourceVars);
+  const catalog = sourceVars.map(variableToRef);
+  const tree = buildTreeNode(frame, [], lookup);
+
+  const items: AuditItem[] = [];
+  flattenTree(tree, items);
 
   const summary: AuditSummary = {
     total: items.length,
@@ -382,5 +409,25 @@ export function scanFrame(frame: SceneNode): AuditResult {
     frameName: frame.name,
     items,
     summary,
+    tree,
+    catalog,
+    source,
   };
+}
+
+// Lists the available variable sources: local first, then each published
+// library variable collection available to this file.
+export async function listVariableSources(): Promise<import('../types').VariableSource[]> {
+  const sources: import('../types').VariableSource[] = [
+    { id: 'local', name: 'Local variables', kind: 'local' },
+  ];
+  try {
+    const collections = await figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync();
+    for (const c of collections) {
+      sources.push({ id: c.key, name: c.name, kind: 'library', libraryName: c.libraryName });
+    }
+  } catch (err) {
+    console.warn('[Design System Audit] could not list library collections:', err);
+  }
+  return sources;
 }

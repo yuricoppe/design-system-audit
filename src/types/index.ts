@@ -75,11 +75,50 @@ export interface AuditSummary {
   hardcoded: number;
 }
 
+// ─── Hierarchical tree of audited nodes ──────────────────────────────────────
+
+export interface AuditTreeCounts {
+  total: number;       // total audit items in this subtree (own + descendants)
+  tokens: number;
+  wrongScope: number;
+  replaceable: number;
+  hardcoded: number;
+  issues: number;      // wrongScope + replaceable + hardcoded
+}
+
+export interface AuditTreeNode {
+  id: string;                  // Figma node id
+  name: string;
+  type: string;                // node type (FRAME, TEXT, …)
+  items: AuditItem[];          // audit items directly on this node
+  children: AuditTreeNode[];   // child nodes (only those with audited descendants are kept)
+  counts: AuditTreeCounts;     // aggregated counts for this node's whole subtree
+}
+
 export interface AuditResult {
   frameId: string;
   frameName: string;
   items: AuditItem[];
   summary: AuditSummary;
+  tree: AuditTreeNode;
+  // Every variable available in the scanned source, so the UI can offer a
+  // "choose a token" picker on no-match items (filtered by type + scope).
+  catalog: VariableRef[];
+  source: ScanSource;
+}
+
+// ─── Variable source (local vs. published library) ───────────────────────────
+
+// 'local' = variables defined in this file. Otherwise a library collection key.
+export type ScanSource =
+  | { kind: 'local' }
+  | { kind: 'library'; collectionKey: string };
+
+export interface VariableSource {
+  id: string;          // 'local' or the library collection key
+  name: string;        // collection name (or 'Local variables')
+  kind: 'local' | 'library';
+  libraryName?: string;
 }
 
 // ─── Plugin ↔ UI messages ────────────────────────────────────────────────────
@@ -91,6 +130,24 @@ export interface SelectionChangePayload {
 
 export interface ScanCompletePayload {
   result: AuditResult;
+}
+
+// UI → plugin: run a scan against the chosen variable source.
+// `frameId` pins the scan to a specific node (used for rescans, so changing the
+// source doesn't accidentally scan a layer the user selected via the UI).
+export interface ScanPayload {
+  source: ScanSource;
+  frameId?: string;
+}
+
+// plugin → UI: the available variable sources (local + published libraries).
+export interface SourcesPayload {
+  sources: VariableSource[];
+}
+
+// UI → plugin: select & zoom to a node in the canvas.
+export interface SelectNodePayload {
+  nodeId: string;
 }
 
 export interface ReplaceOnePayload {
@@ -120,3 +177,6 @@ export type ViewState =
   | { kind: 'error'; message: string };
 
 export type FilterTab = 'all' | 'replaceable' | 'wrong-scope' | 'tokens' | 'hardcoded';
+
+// List = flat filterable rows; Tree = collapsible layer hierarchy.
+export type ViewMode = 'list' | 'tree';

@@ -1,6 +1,6 @@
 {
   "name": "design-system-audit",
-  "version": "1.0.0",
+  "version": "0.0.2",
   "type": "module",
   "description": "Figma plugin that audits design system token usage in a selected frame",
   "scripts": {
@@ -29,6 +29,9 @@
     "ui": "src/ui-entry.tsx",
     "editorType": [
       "figma"
+    ],
+    "permissions": [
+      "teamlibrary"
     ]
   },
   "overrides": {
