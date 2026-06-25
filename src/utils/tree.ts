@@ -53,6 +53,20 @@ export function markTreeReplaced(
   return { ...node, items, children, counts: aggregateCounts(items, children) };
 }
 
+// Returns a copy of the tree keeping only items that match the predicate and
+// pruning branches that end up empty. Counts are recomputed for the kept items
+// so node badges reflect the filtered view. The root is always returned.
+export function filterTree(
+  node: AuditTreeNode,
+  predicate: (item: AuditItem) => boolean,
+): AuditTreeNode {
+  const items = node.items.filter(predicate);
+  const children = node.children
+    .map((child) => filterTree(child, predicate))
+    .filter((child) => child.counts.total > 0);
+  return { ...node, items, children, counts: aggregateCounts(items, children) };
+}
+
 // Collect every node id in the subtree that can be collapsed (has items or
 // non-empty children). Used by "collapse all".
 export function collectCollapsibleIds(node: AuditTreeNode): string[] {

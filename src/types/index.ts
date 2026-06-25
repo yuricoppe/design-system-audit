@@ -101,6 +101,24 @@ export interface AuditResult {
   items: AuditItem[];
   summary: AuditSummary;
   tree: AuditTreeNode;
+  // Every variable available in the scanned source, so the UI can offer a
+  // "choose a token" picker on no-match items (filtered by type + scope).
+  catalog: VariableRef[];
+  source: ScanSource;
+}
+
+// ─── Variable source (local vs. published library) ───────────────────────────
+
+// 'local' = variables defined in this file. Otherwise a library collection key.
+export type ScanSource =
+  | { kind: 'local' }
+  | { kind: 'library'; collectionKey: string };
+
+export interface VariableSource {
+  id: string;          // 'local' or the library collection key
+  name: string;        // collection name (or 'Local variables')
+  kind: 'local' | 'library';
+  libraryName?: string;
 }
 
 // ─── Plugin ↔ UI messages ────────────────────────────────────────────────────
@@ -112,6 +130,24 @@ export interface SelectionChangePayload {
 
 export interface ScanCompletePayload {
   result: AuditResult;
+}
+
+// UI → plugin: run a scan against the chosen variable source.
+// `frameId` pins the scan to a specific node (used for rescans, so changing the
+// source doesn't accidentally scan a layer the user selected via the UI).
+export interface ScanPayload {
+  source: ScanSource;
+  frameId?: string;
+}
+
+// plugin → UI: the available variable sources (local + published libraries).
+export interface SourcesPayload {
+  sources: VariableSource[];
+}
+
+// UI → plugin: select & zoom to a node in the canvas.
+export interface SelectNodePayload {
+  nodeId: string;
 }
 
 export interface ReplaceOnePayload {

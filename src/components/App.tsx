@@ -3,15 +3,42 @@ import { JSX } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import { emit, on } from '@create-figma-plugin/utilities';
 import type {
-  AuditResult,
-  ReplaceAllPayload,
   ReplaceCompletePayload,
-  ReplaceOnePayload,
+  ScanCompletePayload,
+  ScanSource,
   SelectionChangePayload,
+  SourcesPayload,
+  VariableSource,
   ViewState,
 } from '../types';
 import { markTreeReplaced } from '../utils/tree';
 import { AuditReport } from './AuditReport';
+
+function toScanSource(id: string): ScanSource {
+  return id === 'local' ? { kind: 'local' } : { kind: 'library', collectionKey: id };
+}
+
+function SourceBar({
+  sources, value, onChange,
+}: { sources: VariableSource[]; value: string; onChange: (id: string) => void }): JSX.Element {
+  return (
+    <div class="dsa-source">
+      <span class="dsa-source__label">Tokens from</span>
+      <select
+        class="dsa-source__select"
+        value={value}
+        onChange={(e) => onChange((e.target as HTMLSelectElement).value)}
+        title="Choose which variable library to audit against"
+      >
+        {sources.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.kind === 'library' && s.libraryName ? `${s.libraryName} — ${s.name}` : s.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
 function EmptyState(): JSX.Element {
   return (
@@ -54,16 +81,26 @@ function ErrorState({ message }: { message: string }): JSX.Element {
 
 export function App(): JSX.Element {
   const [view, setView] = useState<ViewState>({ kind: 'empty' });
+  const [sources, setSources] = useState<VariableSource[]>([
+    { id: 'local', name: 'Local variables', kind: 'local' },
+  ]);
+  const [sourceId, setSourceId] = useState('local');
 
   useEffect(() => {
     const offSel = on('SELECTION_CHANGE', (p: SelectionChangePayload) => {
       setView((prev) => {
-        if (prev.kind === 'results' && p.hasFrame) return prev;
+        // Keep showing results even if the selection changes (e.g. the user
+        // clicked a layer via the "select in canvas" button).
+        if (prev.kind === 'results') return prev;
         return p.hasFrame ? { kind: 'ready', frameName: p.frameName ?? '' } : { kind: 'empty' };
       });
     });
 
-    const offDone = on('SCAN_COMPLETE', ({ result }: { result: AuditResult }) => {
+    const offSources = on('SOURCES', (p: SourcesPayload) => {
+      setSources(p.sources.length > 0 ? p.sources : [{ id: 'local', name: 'Local variables', kind: 'local' }]);
+    });
+
+    const offDone = on('SCAN_COMPLETE', ({ result }: ScanCompletePayload) => {
       setView({ kind: 'results', result });
     });
 
@@ -90,19 +127,36 @@ export function App(): JSX.Element {
       });
     });
 
-    return () => { offSel(); offDone(); offErr(); offReplace(); };
+    return () => { offSel(); offDone(); offErr(); offReplace(); offSources(); };
   }, []);
 
-  function handleScan(): void {
+  // Rescans stay pinned to the already-scanned frame so changing the source (or
+  // hitting rescan) doesn't pick up a layer selected via the UI's select button.
+  const pinnedFrameId = view.kind === 'results' ? view.result.frameId : undefined;
+
+  function scanWith(id: string, frameId?: string): void {
     setView((prev) =>
       prev.kind === 'ready' || prev.kind === 'results' || prev.kind === 'error'
         ? { kind: 'scanning' }
         : prev
     );
-    emit('SCAN', undefined);
+    emit('SCAN', { source: toScanSource(id), frameId });
+  }
+
+  function handleScan(): void {
+    scanWith(sourceId, pinnedFrameId);
+  }
+
+  // Changing the source rescans immediately when there's something to scan.
+  function handleSourceChange(id: string): void {
+    setSourceId(id);
+    if (view.kind === 'ready' || view.kind === 'results' || view.kind === 'error') {
+      scanWith(id, pinnedFrameId);
+    }
   }
 
   const showRescan = view.kind === 'results' || view.kind === 'ready' || view.kind === 'error';
+  const showSource = view.kind !== 'empty';
 
   return (
     <div class="dsa-root">
@@ -112,6 +166,9 @@ export function App(): JSX.Element {
           <button class="dsa-header__rescan" onClick={handleScan} title="Re-scan">↺</button>
         )}
       </header>
+      {showSource && (
+        <SourceBar sources={sources} value={sourceId} onChange={handleSourceChange} />
+      )}
       <main class="dsa-main">
         {view.kind === 'empty'    && <EmptyState />}
         {view.kind === 'ready'    && <ReadyState frameName={view.frameName} onScan={handleScan} />}
@@ -121,6 +178,7 @@ export function App(): JSX.Element {
             result={view.result}
             onReplaceOne={(p) => emit('REPLACE_ONE', p)}
             onReplaceAll={(p) => emit('REPLACE_ALL', p)}
+            onSelectNode={(nodeId) => emit('SELECT_NODE', { nodeId })}
           />
         )}
         {view.kind === 'error' && <ErrorState message={view.message} />}

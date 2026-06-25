@@ -58,9 +58,12 @@ function SingleApply({ v, onApply }: { v: VariableRef; onApply: () => void }): J
   );
 }
 
-// Multi-variable selector
-function MultiApply({ variables, onApply }: { variables: VariableRef[]; onApply: (id: string) => void }): JSX.Element {
-  const [chosen, setChosen] = useState(variables[0]?.id ?? '');
+// Multi-variable selector. When `placeholder` is set the dropdown starts on an
+// unselected option (used for no-match items, where there is no obvious default).
+function MultiApply({
+  variables, onApply, placeholder,
+}: { variables: VariableRef[]; onApply: (id: string) => void; placeholder?: string }): JSX.Element {
+  const [chosen, setChosen] = useState(placeholder ? '' : (variables[0]?.id ?? ''));
   return (
     <div class="dsa-item__apply">
       <select
@@ -69,6 +72,7 @@ function MultiApply({ variables, onApply }: { variables: VariableRef[]; onApply:
         onChange={(e) => setChosen((e.target as HTMLSelectElement).value)}
         title="Choose a variable to apply"
       >
+        {placeholder && <option value="" disabled>{placeholder}</option>}
         {variables.map((v) => (
           <option key={v.id} value={v.id}>{formatVarOption(v)}</option>
         ))}
@@ -102,6 +106,11 @@ interface Props {
   selected: boolean;
   onToggleSelect: (checked: boolean) => void;
   onReplaceOne: (variableId: string) => void;
+  // Select & zoom to this item's node in the canvas.
+  onSelectNode?: () => void;
+  // Compatible tokens (type + scope) for no-match items, so the user can still
+  // pick one manually even though no value matched.
+  candidates?: VariableRef[];
   // Tree view: hide the redundant node path/icon (the parent node row shows it)
   // and indent the row to align under its node.
   compact?: boolean;
@@ -109,7 +118,8 @@ interface Props {
 }
 
 export function AuditItemRow({
-  item, selected, onToggleSelect, onReplaceOne, compact = false, indent = 0,
+  item, selected, onToggleSelect, onReplaceOne, onSelectNode, candidates,
+  compact = false, indent = 0,
 }: Props): JSX.Element {
   const propLabel = PROP_LABEL[item.property] ?? item.property;
   const isReplace = item.status === 'replaceable';
@@ -170,6 +180,15 @@ export function AuditItemRow({
             </Fragment>
           )}
           <span class="dsa-item__prop">{propLabel}</span>
+          {onSelectNode && !compact && (
+            <button
+              class="dsa-select-btn dsa-item__select-btn"
+              onClick={(e) => { e.stopPropagation(); onSelectNode(); }}
+              title="Select layer in canvas"
+            >
+              ⊙
+            </button>
+          )}
         </div>
 
         {/* Value row */}
@@ -204,6 +223,15 @@ export function AuditItemRow({
         )}
         {isReplace && item.matchingVariables.length > 1 && (
           <MultiApply variables={item.matchingVariables} onApply={onReplaceOne} />
+        )}
+
+        {/* No match: let the user pick a compatible token (by type + scope) */}
+        {item.status === 'hardcoded' && candidates && candidates.length > 0 && (
+          <MultiApply
+            variables={candidates}
+            onApply={onReplaceOne}
+            placeholder={`Choose a token (${candidates.length})…`}
+          />
         )}
       </div>
 

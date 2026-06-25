@@ -29,6 +29,9 @@
     "ui": "src/ui-entry.tsx",
     "editorType": [
       "figma"
+    ],
+    "permissions": [
+      "teamlibrary"
     ]
   },
   "overrides": {
